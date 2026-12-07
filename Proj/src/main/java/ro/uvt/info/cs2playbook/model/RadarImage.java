@@ -1,0 +1,34 @@
+package ro.uvt.info.cs2playbook.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+
+@Entity
+@DiscriminatorValue("RADAR_IMAGE")
+public class RadarImage extends TacticalElement {
+
+    @Column(length = 1000)
+    private String imageUrl;
+
+    public RadarImage() {
+    }
+
+    public RadarImage(String name, String imageUrl) {
+        super(name);
+        this.imageUrl = imageUrl;
+    }
+
+    @Override
+    public String getType() {
+        return "RADAR_IMAGE";
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
+}

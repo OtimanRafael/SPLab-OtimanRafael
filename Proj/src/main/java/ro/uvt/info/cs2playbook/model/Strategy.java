@@ -1,0 +1,42 @@
+package ro.uvt.info.cs2playbook.model;
+
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+
+@Entity
+@DiscriminatorValue("STRATEGY")
+public class Strategy extends TacticalGroup {
+
+    private String side;
+    private String buyType;
+
+    public Strategy() {
+    }
+
+    public Strategy(String name, String side, String buyType) {
+        super(name);
+        this.side = side;
+        this.buyType = buyType;
+    }
+
+    @Override
+    public String getType() {
+        return "STRATEGY";
+    }
+
+    public String getSide() {
+        return side;
+    }
+
+    public void setSide(String side) {
+        this.side = side;
+    }
+
+    public String getBuyType() {
+        return buyType;
+    }
+
+    public void setBuyType(String buyType) {
+        this.buyType = buyType;
+    }
+}

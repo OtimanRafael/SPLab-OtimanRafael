@@ -1,0 +1,34 @@
+package ro.uvt.info.cs2playbook.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+
+@Entity
+@DiscriminatorValue("CALLOUT_NOTE")
+public class CalloutNote extends TacticalElement {
+
+    @Column(length = 1000)
+    private String content;
+
+    public CalloutNote() {
+    }
+
+    public CalloutNote(String name, String content) {
+        super(name);
+        this.content = content;
+    }
+
+    @Override
+    public String getType() {
+        return "CALLOUT_NOTE";
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public void setContent(String content) {
+        this.content = content;
+    }
+}
