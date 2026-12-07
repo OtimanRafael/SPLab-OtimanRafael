@@ -2,6 +2,7 @@ package ro.uvt.info.cs2playbook.model;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import ro.uvt.info.cs2playbook.visitor.TacticalVisitor;
 
 @Entity
 @DiscriminatorValue("PLAYBOOK")
@@ -20,6 +21,11 @@ public class Playbook extends TacticalGroup {
     @Override
     public String getType() {
         return "PLAYBOOK";
+    }
+
+    @Override
+    public void accept(TacticalVisitor visitor) {
+        visitor.visit(this);
     }
 
     public String getTeamName() {

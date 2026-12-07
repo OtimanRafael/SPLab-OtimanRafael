@@ -3,6 +3,7 @@ package ro.uvt.info.cs2playbook.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import ro.uvt.info.cs2playbook.visitor.TacticalVisitor;
 
 @Entity
 @DiscriminatorValue("CALLOUT_NOTE")
@@ -22,6 +23,11 @@ public class CalloutNote extends TacticalElement {
     @Override
     public String getType() {
         return "CALLOUT_NOTE";
+    }
+
+    @Override
+    public void accept(TacticalVisitor visitor) {
+        visitor.visit(this);
     }
 
     public String getContent() {

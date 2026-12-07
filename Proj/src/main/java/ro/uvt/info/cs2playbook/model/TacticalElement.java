@@ -1,6 +1,7 @@
 package ro.uvt.info.cs2playbook.model;
 
 import jakarta.persistence.*;
+import ro.uvt.info.cs2playbook.visitor.TacticalVisitor;
 
 @Entity
 @Table(name = "tactical_elements")
@@ -22,6 +23,8 @@ public abstract class TacticalElement {
     }
 
     public abstract String getType();
+
+    public abstract void accept(TacticalVisitor visitor);
 
     public Long getId() {
         return id;

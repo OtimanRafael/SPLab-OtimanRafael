@@ -2,6 +2,7 @@ package ro.uvt.info.cs2playbook.model;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import ro.uvt.info.cs2playbook.visitor.TacticalVisitor;
 
 @Entity
 @DiscriminatorValue("EXECUTION_STEP")
@@ -22,6 +23,11 @@ public class ExecutionStep extends TacticalElement {
     @Override
     public String getType() {
         return "EXECUTION_STEP";
+    }
+
+    @Override
+    public void accept(TacticalVisitor visitor) {
+        visitor.visit(this);
     }
 
     public String getAction() {

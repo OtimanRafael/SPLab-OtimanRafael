@@ -2,6 +2,7 @@ package ro.uvt.info.cs2playbook.model;
 
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import ro.uvt.info.cs2playbook.visitor.TacticalVisitor;
 
 @Entity
 @DiscriminatorValue("UTILITY_ITEM")
@@ -22,6 +23,11 @@ public class UtilityItem extends TacticalElement {
     @Override
     public String getType() {
         return "UTILITY_ITEM";
+    }
+
+    @Override
+    public void accept(TacticalVisitor visitor) {
+        visitor.visit(this);
     }
 
     public String getUtilityType() {
