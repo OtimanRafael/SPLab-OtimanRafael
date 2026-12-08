@@ -21,6 +21,7 @@ const modalForm = document.getElementById('modal-form');
 const toastEl = document.getElementById('toast');
 const searchInput = document.getElementById('search-input');
 const buyFilterSelect = document.getElementById('buy-filter');
+const exportBtn = document.getElementById('btn-export-md');
 
 document.getElementById('btn-new-playbook').addEventListener('click', () => openModal('PLAYBOOK', null));
 document.getElementById('btn-refresh').addEventListener('click', () => loadPlaybooks());
@@ -31,6 +32,9 @@ document.getElementById('btn-expand-all').addEventListener('click', () => {
 document.getElementById('btn-collapse-all').addEventListener('click', () => {
     collectCollapsibleIds(playbooks, ['MAP', 'STRATEGY']).forEach((id) => collapsedIds.add(id));
     renderTree();
+});
+exportBtn.addEventListener('click', () => {
+    if (selectedNodeId) exportBriefing(selectedNodeId);
 });
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('modal-cancel').addEventListener('click', closeModal);
@@ -82,6 +86,7 @@ async function loadPlaybooks() {
         if (playbooks.length > 0) {
             await selectNode(playbooks[0]);
         } else {
+            exportBtn.disabled = true;
             summaryContainer.innerHTML = '<p class="empty-state">Nu există playbook-uri. Creează unul nou.</p>';
             detailsContainer.innerHTML = '<p class="empty-state">Niciun nod selectat.</p>';
         }
@@ -194,13 +199,11 @@ function createTreeBranch(node, forceExpand = false) {
 
     const hasChildren = Array.isArray(node.children) && node.children.length > 0;
     const isCollapsed = !forceExpand && collapsedIds.has(node.id);
+    const originalNode = findNodeById(playbooks, node.id) || node;
 
     const row = document.createElement('div');
     row.className = `tree-node ${node.id === selectedNodeId ? 'selected' : ''}`;
-    row.addEventListener('click', () => {
-        const original = findNodeById(playbooks, node.id) || node;
-        selectNode(original);
-    });
+    row.addEventListener('click', () => selectNode(originalNode));
 
     const left = document.createElement('div');
     left.className = 'node-left';
@@ -252,9 +255,11 @@ function createTreeBranch(node, forceExpand = false) {
         actions.appendChild(makeActionBtn('+ Strategy', () => openModal('STRATEGY', node.id)));
     } else if (node.type === 'STRATEGY') {
         actions.appendChild(makeActionBtn('+ Element', () => openModal('ELEMENT', node.id)));
+        actions.appendChild(makeActionBtn('Clone', () => cloneStrategy(originalNode)));
     }
 
-    actions.appendChild(makeActionBtn('Delete', () => deleteNode(node), true));
+    actions.appendChild(makeActionBtn('Edit', () => openEditModal(originalNode)));
+    actions.appendChild(makeActionBtn('Delete', () => deleteNode(originalNode), true));
 
     row.append(left, actions);
     branch.appendChild(row);
@@ -305,6 +310,7 @@ function getInlineMeta(node) {
 
 async function selectNode(node) {
     selectedNodeId = node.id;
+    exportBtn.disabled = false;
     renderTree();
     renderDetails(node);
 
@@ -421,8 +427,42 @@ function renderDetails(node) {
     });
 }
 
+function buildOptions(options, selectedValue) {
+    return options.map(([val, label]) =>
+        `<option value="${escapeHtml(val)}" ${val === selectedValue ? 'selected' : ''}>${escapeHtml(label)}</option>`
+    ).join('');
+}
+
+const BUY_TYPE_OPTIONS = [
+    ['Full Buy', 'Full Buy'],
+    ['Force Buy', 'Force Buy'],
+    ['Anti-Force', 'Anti-Force'],
+    ['Anti-Eco', 'Anti-Eco'],
+    ['Eco', 'Eco'],
+    ['Pistol', 'Pistol']
+];
+
+const UTILITY_TYPE_OPTIONS = [
+    ['Smoke', 'Smoke ($300)'],
+    ['Molotov', 'Molotov ($400)'],
+    ['Incendiary', 'Incendiary ($500)'],
+    ['Flashbang', 'Flashbang ($200)'],
+    ['HE Grenade', 'HE Grenade ($300)']
+];
+
+const RADAR_OPTIONS = [
+    ['/img/mirage.png', 'Mirage'],
+    ['/img/inferno.png', 'Inferno'],
+    ['/img/dust2.png', 'Dust2'],
+    ['/img/ancient.png', 'Ancient'],
+    ['/img/anubis.png', 'Anubis'],
+    ['/img/nuke.png', 'Nuke (Upper - A Site)'],
+    ['/img/nuke_lower.png', 'Nuke (Lower - B Site)'],
+    ['/img/overpass.png', 'Overpass']
+];
+
 function openModal(kind, parentId) {
-    modalContext = { kind, parentId };
+    modalContext = { mode: 'CREATE', kind, parentId };
 
     if (kind === 'PLAYBOOK') {
         modalTitle.textContent = 'New Playbook';
@@ -464,14 +504,7 @@ function openModal(kind, parentId) {
             </div>
             <div class="form-group">
                 <label>Buy Type</label>
-                <select name="buyType">
-                    <option value="Full Buy">Full Buy</option>
-                    <option value="Force Buy">Force Buy</option>
-                    <option value="Anti-Force">Anti-Force</option>
-                    <option value="Anti-Eco">Anti-Eco</option>
-                    <option value="Eco">Eco</option>
-                    <option value="Pistol">Pistol</option>
-                </select>
+                <select name="buyType">${buildOptions(BUY_TYPE_OPTIONS, 'Full Buy')}</select>
             </div>
         `;
     } else if (kind === 'ELEMENT') {
@@ -500,19 +533,94 @@ function openModal(kind, parentId) {
     modalOverlay.classList.remove('hidden');
 }
 
+function openEditModal(node) {
+    modalContext = { mode: 'EDIT', nodeId: node.id, nodeType: node.type };
+    modalTitle.textContent = `Edit ${formatType(node.type)}`;
+
+    let html = `
+        <div class="form-group">
+            <label>Name</label>
+            <input name="name" required value="${escapeHtml(node.name || '')}">
+        </div>
+    `;
+
+    if (node.type === 'PLAYBOOK') {
+        html += `
+            <div class="form-group">
+                <label>Team Name</label>
+                <input name="teamName" required value="${escapeHtml(node.teamName || '')}">
+            </div>
+        `;
+    } else if (node.type === 'MAP') {
+        html += `
+            <div class="form-group">
+                <label>Description</label>
+                <input name="description" value="${escapeHtml(node.description || '')}">
+            </div>
+        `;
+    } else if (node.type === 'STRATEGY') {
+        html += `
+            <div class="form-group">
+                <label>Side</label>
+                <select name="side">
+                    <option value="T" ${node.side === 'T' ? 'selected' : ''}>T Side</option>
+                    <option value="CT" ${node.side === 'CT' ? 'selected' : ''}>CT Side</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Buy Type</label>
+                <select name="buyType">${buildOptions(BUY_TYPE_OPTIONS, node.buyType)}</select>
+            </div>
+        `;
+    } else if (node.type === 'CALLOUT_NOTE') {
+        html += `
+            <div class="form-group">
+                <label>Note Content</label>
+                <textarea name="content" rows="4" required>${escapeHtml(node.content || '')}</textarea>
+            </div>
+        `;
+    } else if (node.type === 'UTILITY_ITEM') {
+        html += `
+            <div class="form-group">
+                <label>Utility Type</label>
+                <select name="utilityType">${buildOptions(UTILITY_TYPE_OPTIONS, node.utilityType)}</select>
+            </div>
+            <div class="form-group">
+                <label>Cost ($)</label>
+                <input type="number" name="cost" min="0" required value="${node.cost ?? 0}">
+            </div>
+        `;
+    } else if (node.type === 'EXECUTION_STEP') {
+        html += `
+            <div class="form-group">
+                <label>Action</label>
+                <input name="action" required value="${escapeHtml(node.action || '')}">
+            </div>
+            <div class="form-group">
+                <label>Duration (seconds)</label>
+                <input type="number" name="durationSeconds" min="1" required value="${node.durationSeconds ?? 10}">
+            </div>
+        `;
+    } else if (node.type === 'RADAR_IMAGE') {
+        html += `
+            <div class="form-group">
+                <label>Official CS2 Map Radar</label>
+                <select name="imageUrl">${buildOptions(RADAR_OPTIONS, node.imageUrl)}</select>
+            </div>
+        `;
+    }
+
+    modalFields.innerHTML = html;
+    modalOverlay.classList.remove('hidden');
+}
+
 function renderDynamicElementFields(type) {
     const container = document.getElementById('dynamic-element-fields');
     if (type === 'UTILITY_ITEM') {
         container.innerHTML = `
             <div class="form-group">
                 <label>Utility Type</label>
-                <select name="utilityType">
-                    <option value="Smoke">Smoke ($300)</option>
-                    <option value="Molotov">Molotov ($400)</option>
-                    <option value="Incendiary">Incendiary ($500)</option>
-                    <option value="Flashbang">Flashbang ($200)</option>
-                    <option value="HE Grenade">HE Grenade ($300)</option>
-                </select>
+                <select name="utilityType">${buildOptions(UTILITY_TYPE_OPTIONS, 'Smoke')}</select>
             </div>
             <div class="form-group">
                 <label>Cost ($)</label>
@@ -541,16 +649,7 @@ function renderDynamicElementFields(type) {
         container.innerHTML = `
             <div class="form-group">
                 <label>Official CS2 Map Radar</label>
-                <select name="imageUrl">
-                    <option value="/img/mirage.png">Mirage</option>
-                    <option value="/img/inferno.png">Inferno</option>
-                    <option value="/img/dust2.png">Dust2</option>
-                    <option value="/img/ancient.png">Ancient</option>
-                    <option value="/img/anubis.png">Anubis</option>
-                    <option value="/img/nuke.png">Nuke (Upper - A Site)</option>
-                    <option value="/img/nuke_lower.png">Nuke (Lower - B Site)</option>
-                    <option value="/img/overpass.png">Overpass</option>
-                </select>
+                <select name="imageUrl">${buildOptions(RADAR_OPTIONS, '/img/mirage.png')}</select>
             </div>
         `;
     }
@@ -569,27 +668,78 @@ async function handleModalSubmit(e) {
     if (data.cost !== undefined) data.cost = Number(data.cost);
     if (data.durationSeconds !== undefined) data.durationSeconds = Number(data.durationSeconds);
 
+    const isEdit = modalContext.mode === 'EDIT';
+    const parentId = modalContext.parentId;
+
     let url = '';
-    if (modalContext.kind === 'PLAYBOOK') url = `${API_BASE}/playbooks`;
-    if (modalContext.kind === 'MAP') url = `${API_BASE}/playbooks/${modalContext.parentId}/maps`;
-    if (modalContext.kind === 'STRATEGY') url = `${API_BASE}/maps/${modalContext.parentId}/strategies`;
-    if (modalContext.kind === 'ELEMENT') url = `${API_BASE}/strategies/${modalContext.parentId}/elements`;
+    let method = 'POST';
+
+    if (isEdit) {
+        url = `${API_BASE}/elements/${modalContext.nodeId}`;
+        method = 'PUT';
+    } else {
+        if (modalContext.kind === 'PLAYBOOK') url = `${API_BASE}/playbooks`;
+        if (modalContext.kind === 'MAP') url = `${API_BASE}/playbooks/${parentId}/maps`;
+        if (modalContext.kind === 'STRATEGY') url = `${API_BASE}/maps/${parentId}/strategies`;
+        if (modalContext.kind === 'ELEMENT') url = `${API_BASE}/strategies/${parentId}/elements`;
+    }
 
     try {
         const res = await fetch(url, {
-            method: 'POST',
+            method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
         if (!res.ok) throw new Error('Request failed');
-        const created = await res.json();
-        if (modalContext.parentId) collapsedIds.delete(modalContext.parentId);
+        const saved = await res.json();
+        if (!isEdit && parentId) {
+            collapsedIds.delete(parentId);
+        }
         closeModal();
-        selectedNodeId = created.id;
+        selectedNodeId = saved.id;
         await loadPlaybooks();
-        showToast(`Adăugat: ${created.name}`);
+        showToast(isEdit ? `Actualizat: ${saved.name}` : `Adăugat: ${saved.name}`);
     } catch (err) {
         showToast('Eroare la salvare.');
+    }
+}
+
+async function cloneStrategy(node) {
+    try {
+        const res = await fetch(`${API_BASE}/strategies/${node.id}/clone`, { method: 'POST' });
+        if (!res.ok) throw new Error('Clone failed');
+        const cloned = await res.json();
+        collapsedIds.delete(cloned.id);
+        selectedNodeId = cloned.id;
+        await loadPlaybooks();
+        showToast(`Clonat: ${cloned.name}`);
+    } catch (err) {
+        showToast('Eroare la clonarea strategiei.');
+    }
+}
+
+async function exportBriefing(nodeId) {
+    try {
+        const res = await fetch(`${API_BASE}/elements/${nodeId}/export`);
+        if (!res.ok) throw new Error('Export failed');
+        const text = await res.text();
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="([^"]+)"/);
+        const filename = match ? match[1] : 'tactical-briefing.md';
+
+        const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showToast(`Briefing exportat: ${filename}`);
+    } catch (err) {
+        showToast('Eroare la exportul briefingului.');
     }
 }
 

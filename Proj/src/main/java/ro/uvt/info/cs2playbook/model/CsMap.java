@@ -28,6 +28,15 @@ public class CsMap extends TacticalGroup {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        CsMap copy = new CsMap(getName(), description);
+        for (TacticalElement child : getChildren()) {
+            copy.add(child.cloneElement());
+        }
+        return copy;
+    }
+
     public String getDescription() {
         return description;
     }

@@ -28,6 +28,15 @@ public class Playbook extends TacticalGroup {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        Playbook copy = new Playbook(getName(), teamName);
+        for (TacticalElement child : getChildren()) {
+            copy.add(child.cloneElement());
+        }
+        return copy;
+    }
+
     public String getTeamName() {
         return teamName;
     }

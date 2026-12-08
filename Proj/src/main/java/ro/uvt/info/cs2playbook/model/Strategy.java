@@ -30,6 +30,15 @@ public class Strategy extends TacticalGroup {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        Strategy copy = new Strategy(getName(), side, buyType);
+        for (TacticalElement child : getChildren()) {
+            copy.add(child.cloneElement());
+        }
+        return copy;
+    }
+
     public String getSide() {
         return side;
     }

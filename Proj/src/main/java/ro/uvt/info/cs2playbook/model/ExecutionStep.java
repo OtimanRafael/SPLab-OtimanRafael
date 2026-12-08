@@ -30,6 +30,11 @@ public class ExecutionStep extends TacticalElement {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        return new ExecutionStep(getName(), action, durationSeconds);
+    }
+
     public String getAction() {
         return action;
     }

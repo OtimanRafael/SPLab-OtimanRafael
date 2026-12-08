@@ -30,6 +30,11 @@ public class UtilityItem extends TacticalElement {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        return new UtilityItem(getName(), utilityType, cost);
+    }
+
     public String getUtilityType() {
         return utilityType;
     }

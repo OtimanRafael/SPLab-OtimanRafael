@@ -30,6 +30,11 @@ public class RadarImage extends TacticalElement {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        return new RadarImage(getName(), imageUrl);
+    }
+
     public String getImageUrl() {
         return imageUrl;
     }

@@ -123,6 +123,22 @@ body {
     color: var(--red);
 }
 
+.btn-xs.btn-export {
+    border-color: rgba(34, 197, 94, 0.45);
+    color: var(--green);
+}
+
+.btn-xs.btn-export:hover:not(:disabled) {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: var(--green);
+    color: var(--green);
+}
+
+.btn-xs:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .layout {
     display: grid;
     grid-template-columns: 1.35fr 1fr;

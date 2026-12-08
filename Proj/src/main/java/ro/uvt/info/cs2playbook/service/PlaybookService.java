@@ -8,9 +8,11 @@ import ro.uvt.info.cs2playbook.dto.CreateElementRequest;
 import ro.uvt.info.cs2playbook.dto.CreateMapRequest;
 import ro.uvt.info.cs2playbook.dto.CreatePlaybookRequest;
 import ro.uvt.info.cs2playbook.dto.CreateStrategyRequest;
+import ro.uvt.info.cs2playbook.dto.UpdateElementRequest;
 import ro.uvt.info.cs2playbook.model.*;
 import ro.uvt.info.cs2playbook.repository.PlaybookRepository;
 import ro.uvt.info.cs2playbook.repository.TacticalElementRepository;
+import ro.uvt.info.cs2playbook.visitor.BriefingExportVisitor;
 import ro.uvt.info.cs2playbook.visitor.SummaryDTO;
 import ro.uvt.info.cs2playbook.visitor.SummaryVisitor;
 
@@ -95,11 +97,67 @@ public class PlaybookService {
         return saved;
     }
 
+    @Transactional
+    public TacticalElement updateElement(Long elementId, UpdateElementRequest request) {
+        TacticalElement element = getElementById(elementId);
+
+        if (request.name() != null && !request.name().isBlank()) {
+            element.setName(request.name());
+        }
+
+        if (element instanceof Playbook pb) {
+            if (request.teamName() != null) pb.setTeamName(request.teamName());
+        } else if (element instanceof CsMap map) {
+            if (request.description() != null) map.setDescription(request.description());
+        } else if (element instanceof Strategy strategy) {
+            if (request.side() != null) strategy.setSide(request.side());
+            if (request.buyType() != null) strategy.setBuyType(request.buyType());
+        } else if (element instanceof CalloutNote note) {
+            if (request.content() != null) note.setContent(request.content());
+        } else if (element instanceof RadarImage radar) {
+            if (request.imageUrl() != null) radar.setImageUrl(request.imageUrl());
+        } else if (element instanceof UtilityItem utility) {
+            if (request.utilityType() != null) utility.setUtilityType(request.utilityType());
+            if (request.cost() != null) utility.setCost(request.cost());
+        } else if (element instanceof ExecutionStep step) {
+            if (request.action() != null) step.setAction(request.action());
+            if (request.durationSeconds() != null) step.setDurationSeconds(request.durationSeconds());
+        }
+
+        return elementRepository.save(element);
+    }
+
+    @Transactional
+    public Strategy cloneStrategy(Long strategyId) {
+        TacticalElement element = getElementById(strategyId);
+        if (!(element instanceof Strategy strategy)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Element " + strategyId + " is not a STRATEGY");
+        }
+
+        TacticalGroup parent = elementRepository.findParentByChildId(strategyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parent map not found for strategy: " + strategyId));
+
+        Strategy cloned = (Strategy) strategy.cloneElement();
+        cloned.setName(strategy.getName() + " (Copy)");
+
+        Strategy saved = elementRepository.save(cloned);
+        parent.add(saved);
+        elementRepository.save(parent);
+        return saved;
+    }
+
     @Transactional(readOnly = true)
     public SummaryDTO getSummary(Long elementId) {
         TacticalElement element = getElementById(elementId);
         SummaryVisitor visitor = new SummaryVisitor();
         return visitor.computeSummary(element);
+    }
+
+    @Transactional(readOnly = true)
+    public String exportBriefing(Long elementId) {
+        TacticalElement element = getElementById(elementId);
+        BriefingExportVisitor visitor = new BriefingExportVisitor();
+        return visitor.generateBriefing(element);
     }
 
     @Transactional

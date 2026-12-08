@@ -1,11 +1,15 @@
 package ro.uvt.info.cs2playbook.controller;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ro.uvt.info.cs2playbook.dto.CreateElementRequest;
 import ro.uvt.info.cs2playbook.dto.CreateMapRequest;
 import ro.uvt.info.cs2playbook.dto.CreatePlaybookRequest;
 import ro.uvt.info.cs2playbook.dto.CreateStrategyRequest;
+import ro.uvt.info.cs2playbook.dto.UpdateElementRequest;
 import ro.uvt.info.cs2playbook.model.CsMap;
 import ro.uvt.info.cs2playbook.model.Playbook;
 import ro.uvt.info.cs2playbook.model.Strategy;
@@ -13,6 +17,7 @@ import ro.uvt.info.cs2playbook.model.TacticalElement;
 import ro.uvt.info.cs2playbook.service.PlaybookService;
 import ro.uvt.info.cs2playbook.visitor.SummaryDTO;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @RestController
@@ -60,14 +65,42 @@ public class PlaybookController {
         return playbookService.addElementToStrategy(strategyId, request);
     }
 
+    @PostMapping("/strategies/{strategyId}/clone")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Strategy cloneStrategy(@PathVariable Long strategyId) {
+        return playbookService.cloneStrategy(strategyId);
+    }
+
     @GetMapping("/elements/{id}")
     public TacticalElement getElementById(@PathVariable Long id) {
         return playbookService.getElementById(id);
     }
 
+    @PutMapping("/elements/{id}")
+    public TacticalElement updateElement(@PathVariable Long id, @RequestBody UpdateElementRequest request) {
+        return playbookService.updateElement(id, request);
+    }
+
     @GetMapping("/elements/{id}/summary")
     public SummaryDTO getSummary(@PathVariable Long id) {
         return playbookService.getSummary(id);
+    }
+
+    @GetMapping("/elements/{id}/export")
+    public ResponseEntity<String> exportBriefing(@PathVariable Long id) {
+        TacticalElement element = playbookService.getElementById(id);
+        String markdown = playbookService.exportBriefing(id);
+        String slug = element.getName() == null ? "briefing" :
+                element.getName().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+        if (slug.isBlank()) {
+            slug = "briefing";
+        }
+        String filename = slug + "-briefing.md";
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(new MediaType("text", "markdown", StandardCharsets.UTF_8))
+                .body(markdown);
     }
 
     @DeleteMapping("/elements/{id}")

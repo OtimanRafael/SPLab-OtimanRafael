@@ -30,6 +30,11 @@ public class CalloutNote extends TacticalElement {
         visitor.visit(this);
     }
 
+    @Override
+    public TacticalElement cloneElement() {
+        return new CalloutNote(getName(), content);
+    }
+
     public String getContent() {
         return content;
     }

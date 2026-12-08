@@ -26,6 +26,8 @@ public abstract class TacticalElement {
 
     public abstract void accept(TacticalVisitor visitor);
 
+    public abstract TacticalElement cloneElement();
+
     public Long getId() {
         return id;
     }
