@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS2 Tactical Playbook Manager</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-tag">CS2</span>
+            <div>
+                <h1>Tactical Playbook Manager</h1>
+                <p>Composite Tree &amp; Visitor Summary</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <button id="btn-new-playbook" class="btn btn-primary">+ New Playbook</button>
+            <button id="btn-refresh" class="btn btn-secondary">Refresh</button>
+        </div>
+    </header>
+
+    <main class="layout">
+        <section class="panel tree-panel">
+            <div class="panel-header">
+                <h2>Playbook Hierarchy</h2>
+                <span class="hint">Click pe orice nod pentru detalii &amp; Summary</span>
+            </div>
+            <div id="tree-container" class="tree-container">
+                <p class="empty-state">Se încarcă playbook-urile...</p>
+            </div>
+        </section>
+
+        <aside class="panel inspector-panel">
+            <div class="inspector-section">
+                <div class="panel-header">
+                    <h2>Tactical Summary</h2>
+                    <span id="summary-badge" class="badge badge-muted">Visitor</span>
+                </div>
+                <div id="summary-container" class="summary-container">
+                    <p class="empty-state">Selectează un nod din arbore pentru a calcula sumarul.</p>
+                </div>
+            </div>
+
+            <div class="inspector-section">
+                <div class="panel-header">
+                    <h2>Node Details</h2>
+                </div>
+                <div id="details-container" class="details-container">
+                    <p class="empty-state">Niciun nod selectat.</p>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <div id="modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modal-title">Add Node</h3>
+                <button id="modal-close" class="icon-btn">&times;</button>
+            </div>
+            <form id="modal-form" class="modal-form">
+                <div id="modal-fields"></div>
+                <div class="modal-actions">
+                    <button type="button" id="modal-cancel" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="/app.js"></script>
+</body>
+</html>
