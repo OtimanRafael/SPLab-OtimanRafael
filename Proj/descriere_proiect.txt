@@ -1,18 +1,100 @@
-Nume proiect: CS2 Tactical Playbook Manager
+Titlu: CS2 Tactical Playbook Manager
+Student: Otiman Rafael
 
-Descriere:
-Aplicatie web RESTful dezvoltata cu Spring Boot pentru gestionarea strategiilor tactice de echipa in Counter-Strike 2 (CS2), organizate sub forma unei structuri arborescente ierarhice.
 
-Structura arborescenta:
-Playbook -> Harta (Map) -> Strategie (Strategy) -> [Nota Callout, Imagine Radar, Cost Utilitati ($), Timp de Executie (secunde)]
+1. Descriere proiect
 
-Functionalitati principale:
-- Add: Adaugarea de playbook-uri, harti, strategii si elemente tactice (note de callout, imagini radar, utilitati cu cost in dolari, pasi cu timp de executie) prin REST API si interfata web.
-- View: Vizualizarea completa, imbricata, a intregii structuri arborescente pentru fiecare playbook.
-- Summary: Calcularea si agregarea automata a metricilor tactice pentru orice nod din arbore (cost total al utilitarelor in $, timp total de executie in secunde, numar de harti, strategii si elemente) folosind sablonul de proiectare Visitor.
+CS2 Tactical Playbook Manager este o aplicatie web destinata echipelor
+competitive de Counter-Strike 2 pentru organizarea, analiza si exportul
+strategiilor tactice.
 
-Tehnologii utilizate:
-- Backend: Java 21, Spring Boot, Spring Data JPA, Gradle
-- Baza de date: H2 Database (persistenta in fisier)
-- Frontend: HTML5, CSS3, Vanilla JavaScript
-- Sabloane de proiectare: Composite (structura arborescenta), Visitor (calculul de summary), arhitectura Repository/Service.
+Aplicatia permite gestionarea ierarhica a playbook-urilor,
+structurate pe harti competitive, strategii pe runde si
+elemente tactice individuale (note de roluri/callout-uri, imagini radar,
+echipament utilitar si pasi de executie).
+
+La prima pornire, baza de date este populata automat prin DataInitializer cu un
+playbook complet pentru echipa "UVT Esports", continand toate cele 7 harti si
+21 de strategii competitive predefinite.
+
+
+2. Design patterns
+
+Arhitectura aplicatiei este construita in jurul a trei sabloane de proiectare
+principale:
+
+A) Composite Pattern (pachetul: ro.uvt.info.cs2playbook.model)
+   - Component abstract: TacticalElement (clasa de baza JPA cu strategie
+     SINGLE_TABLE inheritance).
+   - Composite abstract: TacticalGroup (gestioneaza lista de copii cu operatii
+     add/remove si propagare cascade/orphanRemoval).
+   - Noduri compuse: Playbook -> CsMap -> Strategy.
+   - Noduri frunza: CalloutNote, RadarImage, UtilityItem, ExecutionStep.
+   Permite tratarea uniforma atat a nodurilor individuale, cat si a subarborilor
+   intregi (de exemplu la stergere, clonare, calcul de sumar sau export).
+
+B) Visitor Pattern (pachetul: ro.uvt.info.cs2playbook.visitor)
+   - Interfata: TacticalVisitor, cu metode visit(...) supraincarcate pentru
+     fiecare tip concret de element din arbore si dispatch dublu prin accept().
+   - Implementarea 1 - SummaryVisitor: parcurge recursiv orice nod selectat
+     (Playbook, Harta, Strategie sau frunza) si agrega statistici in SummaryDTO:
+     numarul de harti, strategii, note, radare, utilitare, pasi, costul total
+     al utilitarelor ($) si durata totala de executie (secunde).
+   - Implementarea 2 - BriefingExportVisitor: adauga o operatie noua peste
+     aceeasi ierarhie fara a modifica clasele de model (Open/Closed Principle),
+     generand un document tactic formatat in Markdown (.md) pregatit pentru
+     descarcare si briefing de echipa.
+
+C) Prototype Pattern (metoda cloneElement() pe ierarhia TacticalElement)
+   - Fiecare nod concret implementeaza cloneElement() pentru clonare in
+     profunzime (deep-copy), copiind recursiv toti copiii fara a partaja
+     referinte sau ID-uri JPA cu originalul.
+   - Este utilizat pentru duplicarea rapida a strategiilor (ex. crearea unei
+     variante de fake sau split pornind de la un setup existent).
+
+
+3. Functionalitati
+
+- Vizualizare arborescenta interactiva cu Expand All / Collapse si selectie
+  pe orice nivel al ierarhiei.
+- Operatii CRUD complete prin REST API (creare, vizualizare, editare PUT si
+  stergere in cascada DELETE pentru orice tip de nod).
+- Calcul dinamic in timp real al SummaryVisitor in panoul
+  inspector pentru nodul selectat.
+- Export tactical briefing in format .md (BriefingExportVisitor) pentru
+  Playbook, Harta sau Strategie.
+- Clonare strategii printr-un click (Prototype Pattern).
+- Filtrare si cautare live in arbore dupa text, echipa si tip de runda
+- Afisare radare  CS2 pentru toate cele 7 harti
+
+
+4. Tech si arhitectura
+
+- Backend: Java, Spring Boot, Spring Web (REST API), Spring Data JPA.
+- Persistenta: H2 Database (mod file-based in folderul Proj/data, datele
+  raman salvate intre reporniri).
+- Build tool: Gradle (Gradle Wrapper inclus).
+- Frontend: HTML5, CSS3, Vanilla JavaScript (servit static de Spring Boot).
+- Structura stratificata: Controller -> Service -> Repository -> Model/Visitor.
+
+
+5. Rulare locala
+
+Din directorul Proj/:
+  Windows (PowerShell/CMD):  .\gradlew bootRun
+  Linux/macOS:               ./gradlew bootRun
+
+Dupa pornirea serverului, aplicatia este accesibila in browser la adresa:
+  http://localhost:8080
+
+Endpoint-uri REST principale:
+  GET    /api/playbooks
+  POST   /api/playbooks
+  POST   /api/playbooks/{playbookId}/maps
+  POST   /api/maps/{mapId}/strategies
+  POST   /api/strategies/{strategyId}/elements
+  POST   /api/strategies/{strategyId}/clone
+  PUT    /api/elements/{id}
+  DELETE /api/elements/{id}
+  GET    /api/elements/{id}/summary
+  GET    /api/elements/{id}/export
