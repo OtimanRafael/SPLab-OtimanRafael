@@ -24,10 +24,10 @@ public class BriefingExportVisitor implements TacticalVisitor {
             md.append("**Team:** ").append(playbook.getTeamName()).append("\n");
         }
         md.append("\n> **Overview:** ")
-          .append(summary.mapCount()).append(" Maps | ")
-          .append(summary.strategyCount()).append(" Strategies | ")
-          .append("Total Utility: $").append(summary.totalUtilityCost()).append(" | ")
-          .append("Total Execution Time: ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
+                .append(summary.mapCount()).append(" Maps | ")
+                .append(summary.strategyCount()).append(" Strategies | ")
+                .append("Total Utility: $").append(summary.totalUtilityCost()).append(" | ")
+                .append("Total Execution Time: ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
 
         for (TacticalElement child : playbook.getChildren()) {
             md.append("---\n\n");
@@ -43,8 +43,8 @@ public class BriefingExportVisitor implements TacticalVisitor {
             md.append("*").append(map.getDescription()).append("*\n");
         }
         md.append("\n**Strategies:** ").append(summary.strategyCount())
-          .append(" | **Total Utility:** $").append(summary.totalUtilityCost())
-          .append(" | **Total Time:** ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
+                .append(" | **Total Utility:** $").append(summary.totalUtilityCost())
+                .append(" | **Total Time:** ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
 
         for (TacticalElement child : map.getChildren()) {
             child.accept(this);
@@ -55,10 +55,10 @@ public class BriefingExportVisitor implements TacticalVisitor {
     public void visit(Strategy strategy) {
         SummaryDTO summary = new SummaryVisitor().computeSummary(strategy);
         md.append("### [").append(strategy.getSide() != null ? strategy.getSide() : "?")
-          .append(" | ").append(strategy.getBuyType() != null ? strategy.getBuyType() : "?")
-          .append("] ").append(strategy.getName()).append("\n");
+                .append(" | ").append(strategy.getBuyType() != null ? strategy.getBuyType() : "?")
+                .append("] ").append(strategy.getName()).append("\n");
         md.append("**Utility Cost:** $").append(summary.totalUtilityCost())
-          .append(" | **Execution Time:** ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
+                .append(" | **Execution Time:** ").append(summary.totalExecutionTimeSeconds()).append("s\n\n");
 
         List<TacticalElement> children = strategy.getChildren();
 
@@ -95,26 +95,39 @@ public class BriefingExportVisitor implements TacticalVisitor {
     @Override
     public void visit(CalloutNote note) {
         md.append("- **").append(note.getName()).append(":** ")
-          .append(note.getContent() != null ? note.getContent() : "-").append("\n");
+                .append(note.getContent() != null ? note.getContent() : "-").append("\n");
     }
 
     @Override
     public void visit(RadarImage image) {
         md.append("- ").append(image.getName())
-          .append(" (`").append(image.getImageUrl() != null ? image.getImageUrl() : "-").append("`)\n");
+                .append(" (`").append(image.getImageUrl() != null ? image.getImageUrl() : "-").append("`)\n");
+        if (image.getMarkers() != null && !image.getMarkers().isEmpty()) {
+            for (RadarMarker marker : image.getMarkers()) {
+                String floorTag = marker.getFloor() != null ? " · " + marker.getFloor() : "";
+                String labelText = (marker.getLabel() != null && !marker.getLabel().isBlank())
+                        ? marker.getLabel()
+                        : marker.getMarkerType();
+                md.append("  - [").append(marker.getMarkerType()).append(floorTag).append("] ")
+                        .append(labelText)
+                        .append(String.format(" (%.1f%%, %.1f%%)", marker.getX(), marker.getY()))
+                        .append("\n");
+            }
+        }
     }
 
     @Override
     public void visit(UtilityItem utilityItem) {
         md.append("- **").append(utilityItem.getName()).append("** (")
-          .append(utilityItem.getUtilityType() != null ? utilityItem.getUtilityType() : "Utility")
-          .append(") — $").append(utilityItem.getCost() != null ? utilityItem.getCost() : 0).append("\n");
+                .append(utilityItem.getUtilityType() != null ? utilityItem.getUtilityType() : "Utility")
+                .append(") — $").append(utilityItem.getCost() != null ? utilityItem.getCost() : 0).append("\n");
     }
 
     @Override
     public void visit(ExecutionStep executionStep) {
         md.append(stepCounter++).append(". **").append(executionStep.getName()).append("** (")
-          .append(executionStep.getDurationSeconds() != null ? executionStep.getDurationSeconds() : 0)
-          .append("s): ").append(executionStep.getAction() != null ? executionStep.getAction() : "-").append("\n");
+                .append(executionStep.getDurationSeconds() != null ? executionStep.getDurationSeconds() : 0)
+                .append("s): ").append(executionStep.getAction() != null ? executionStep.getAction() : "-")
+                .append("\n");
     }
 }

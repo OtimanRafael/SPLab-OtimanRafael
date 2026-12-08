@@ -2,13 +2,18 @@ const API_BASE = '/api';
 
 let playbooks = [];
 let selectedNodeId = null;
+let selectedUtilGroupStrategyId = null;
 let collapsedIds = new Set();
+let expandedUtilGroups = new Set();
 let initializedCollapse = false;
 let modalContext = null;
 
 let searchQuery = '';
 let sideFilter = 'ALL';
 let buyFilter = 'ALL';
+
+let activeMarkerTool = 'SMOKE';
+let radarFloorByNodeId = new Map();
 
 const treeContainer = document.getElementById('tree-container');
 const summaryContainer = document.getElementById('summary-container');
@@ -27,10 +32,12 @@ document.getElementById('btn-new-playbook').addEventListener('click', () => open
 document.getElementById('btn-refresh').addEventListener('click', () => loadPlaybooks());
 document.getElementById('btn-expand-all').addEventListener('click', () => {
     collapsedIds.clear();
+    collectCollapsibleIds(playbooks, ['STRATEGY']).forEach((id) => expandedUtilGroups.add(id));
     renderTree();
 });
 document.getElementById('btn-collapse-all').addEventListener('click', () => {
     collectCollapsibleIds(playbooks, ['MAP', 'STRATEGY']).forEach((id) => collapsedIds.add(id));
+    expandedUtilGroups.clear();
     renderTree();
 });
 exportBtn.addEventListener('click', () => {
@@ -73,6 +80,21 @@ async function loadPlaybooks() {
         }
 
         renderTree();
+
+        if (selectedUtilGroupStrategyId) {
+            const strat = findNodeById(playbooks, selectedUtilGroupStrategyId);
+            if (strat) {
+                const utils = (strat.children || []).filter((c) => c.type === 'UTILITY_ITEM');
+                if (utils.length > 0) {
+                    await selectUtilityGroup(strat, false);
+                    return;
+                }
+                selectedUtilGroupStrategyId = null;
+                await selectNode(strat);
+                return;
+            }
+            selectedUtilGroupStrategyId = null;
+        }
 
         if (selectedNodeId) {
             const existing = findNodeById(playbooks, selectedNodeId);
@@ -134,7 +156,16 @@ function nodeMatchesSearch(node) {
         node.utilityType,
         node.action
     ];
-    return fields.some((f) => f && String(f).toLowerCase().includes(searchQuery));
+    if (fields.some((f) => f && String(f).toLowerCase().includes(searchQuery))) {
+        return true;
+    }
+    if (Array.isArray(node.markers)) {
+        return node.markers.some((m) =>
+            (m.label && m.label.toLowerCase().includes(searchQuery)) ||
+            (m.markerType && m.markerType.toLowerCase().includes(searchQuery))
+        );
+    }
+    return false;
 }
 
 function filterTree(node, ancestorMatchedSearch = false) {
@@ -193,6 +224,87 @@ function renderTree() {
     visibleRoots.forEach((pb) => treeContainer.appendChild(createTreeBranch(pb, filtering)));
 }
 
+function summarizeUtilitiesInline(utilities) {
+    const counts = {};
+    let totalCost = 0;
+    const shortLabels = {
+        'Smoke': 'Smoke',
+        'Molotov': 'Molly',
+        'Incendiary': 'Incend.',
+        'Flashbang': 'Flash',
+        'HE Grenade': 'HE'
+    };
+
+    utilities.forEach((u) => {
+        const label = shortLabels[u.utilityType] || u.utilityType || 'Util';
+        counts[label] = (counts[label] || 0) + 1;
+        totalCost += Number(u.cost ?? 0);
+    });
+
+    const parts = Object.entries(counts).map(([label, count]) => `${count} ${label}`);
+    parts.push(`$${totalCost}`);
+    return parts.join(' · ');
+}
+
+function createUtilityGroupBranch(strategyNode, utilities, forceExpand = false) {
+    const branch = document.createElement('div');
+    branch.className = 'tree-branch';
+
+    const originalStrategy = findNodeById(playbooks, strategyNode.id) || strategyNode;
+    const shouldExpand = (forceExpand && searchQuery.length > 0) || expandedUtilGroups.has(strategyNode.id);
+    const isSelected = selectedUtilGroupStrategyId === strategyNode.id;
+
+    const row = document.createElement('div');
+    row.className = `tree-node tree-node-utility-group ${isSelected ? 'selected' : ''}`;
+    row.addEventListener('click', () => selectUtilityGroup(originalStrategy, true));
+
+    const left = document.createElement('div');
+    left.className = 'node-left';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'toggle-btn';
+    toggleBtn.textContent = shouldExpand ? '▼' : '▶';
+    toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (expandedUtilGroups.has(strategyNode.id)) {
+            expandedUtilGroups.delete(strategyNode.id);
+        } else {
+            expandedUtilGroups.add(strategyNode.id);
+        }
+        renderTree();
+    });
+
+    const badge = document.createElement('span');
+    badge.className = 'badge badge-UTILITY_ITEM';
+    badge.textContent = `Utilități (${utilities.length})`;
+
+    const title = document.createElement('span');
+    title.className = 'node-title';
+    title.textContent = 'Utility Loadout';
+
+    const meta = document.createElement('span');
+    meta.className = 'node-meta';
+    meta.textContent = summarizeUtilitiesInline(utilities);
+
+    left.append(toggleBtn, badge, title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'node-actions';
+    actions.appendChild(makeActionBtn('+ Utilitate', () => openModal('ELEMENT', strategyNode.id, 'UTILITY_ITEM'), 'btn-add'));
+
+    row.append(left, actions);
+    branch.appendChild(row);
+
+    if (shouldExpand) {
+        const childrenWrap = document.createElement('div');
+        childrenWrap.className = 'tree-children';
+        utilities.forEach((util) => childrenWrap.appendChild(createTreeBranch(util, forceExpand)));
+        branch.appendChild(childrenWrap);
+    }
+
+    return branch;
+}
+
 function createTreeBranch(node, forceExpand = false) {
     const branch = document.createElement('div');
     branch.className = 'tree-branch';
@@ -201,8 +313,10 @@ function createTreeBranch(node, forceExpand = false) {
     const isCollapsed = !forceExpand && collapsedIds.has(node.id);
     const originalNode = findNodeById(playbooks, node.id) || node;
 
+    const isSelected = node.id === selectedNodeId && selectedUtilGroupStrategyId === null;
+
     const row = document.createElement('div');
-    row.className = `tree-node ${node.id === selectedNodeId ? 'selected' : ''}`;
+    row.className = `tree-node ${isSelected ? 'selected' : ''}`;
     row.addEventListener('click', () => selectNode(originalNode));
 
     const left = document.createElement('div');
@@ -250,16 +364,16 @@ function createTreeBranch(node, forceExpand = false) {
     actions.className = 'node-actions';
 
     if (node.type === 'PLAYBOOK') {
-        actions.appendChild(makeActionBtn('+ Map', () => openModal('MAP', node.id)));
+        actions.appendChild(makeActionBtn('+ Map', () => openModal('MAP', node.id), 'btn-add'));
     } else if (node.type === 'MAP') {
-        actions.appendChild(makeActionBtn('+ Strategy', () => openModal('STRATEGY', node.id)));
+        actions.appendChild(makeActionBtn('+ Strategy', () => openModal('STRATEGY', node.id), 'btn-add'));
     } else if (node.type === 'STRATEGY') {
-        actions.appendChild(makeActionBtn('+ Element', () => openModal('ELEMENT', node.id)));
-        actions.appendChild(makeActionBtn('Clone', () => cloneStrategy(originalNode)));
+        actions.appendChild(makeActionBtn('+ Element', () => openModal('ELEMENT', node.id), 'btn-add'));
+        actions.appendChild(makeActionBtn('Clone', () => cloneStrategy(originalNode), 'btn-clone'));
     }
 
-    actions.appendChild(makeActionBtn('Edit', () => openEditModal(originalNode)));
-    actions.appendChild(makeActionBtn('Delete', () => deleteNode(originalNode), true));
+    actions.appendChild(makeActionBtn('Edit', () => openEditModal(originalNode), 'btn-edit'));
+    actions.appendChild(makeActionBtn('Delete', () => deleteNode(originalNode), 'btn-danger'));
 
     row.append(left, actions);
     branch.appendChild(row);
@@ -267,16 +381,34 @@ function createTreeBranch(node, forceExpand = false) {
     if (hasChildren && !isCollapsed) {
         const childrenWrap = document.createElement('div');
         childrenWrap.className = 'tree-children';
-        node.children.forEach((child) => childrenWrap.appendChild(createTreeBranch(child, forceExpand)));
+
+        if (node.type === 'STRATEGY') {
+            const utilities = node.children.filter((c) => c.type === 'UTILITY_ITEM');
+            let utilitiesRendered = false;
+
+            node.children.forEach((child) => {
+                if (child.type === 'UTILITY_ITEM') {
+                    if (!utilitiesRendered) {
+                        childrenWrap.appendChild(createUtilityGroupBranch(node, utilities, forceExpand));
+                        utilitiesRendered = true;
+                    }
+                } else {
+                    childrenWrap.appendChild(createTreeBranch(child, forceExpand));
+                }
+            });
+        } else {
+            node.children.forEach((child) => childrenWrap.appendChild(createTreeBranch(child, forceExpand)));
+        }
+
         branch.appendChild(childrenWrap);
     }
 
     return branch;
 }
 
-function makeActionBtn(label, handler, danger = false) {
+function makeActionBtn(label, handler, variant = '') {
     const btn = document.createElement('button');
-    btn.className = `btn-xs ${danger ? 'btn-danger' : ''}`;
+    btn.className = variant ? `btn-xs ${variant}` : 'btn-xs';
     btn.textContent = label;
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -304,11 +436,16 @@ function getInlineMeta(node) {
         case 'STRATEGY': return node.buyType ? `[${node.buyType}]` : '';
         case 'UTILITY_ITEM': return `$${node.cost ?? 0}`;
         case 'EXECUTION_STEP': return `${node.durationSeconds ?? 0}s`;
+        case 'RADAR_IMAGE': {
+            const count = Array.isArray(node.markers) ? node.markers.length : 0;
+            return count > 0 ? `[${count} pin${count === 1 ? '' : '-uri'}]` : '';
+        }
         default: return '';
     }
 }
 
 async function selectNode(node) {
+    selectedUtilGroupStrategyId = null;
     selectedNodeId = node.id;
     exportBtn.disabled = false;
     renderTree();
@@ -321,6 +458,78 @@ async function selectNode(node) {
     } catch (err) {
         summaryContainer.innerHTML = '<p class="empty-state">Nu s-a putut calcula summary-ul.</p>';
     }
+}
+
+async function selectUtilityGroup(strategyNode, toggleExpand = false) {
+    if (toggleExpand) {
+        if (expandedUtilGroups.has(strategyNode.id)) {
+            expandedUtilGroups.delete(strategyNode.id);
+        } else {
+            expandedUtilGroups.add(strategyNode.id);
+        }
+    }
+
+    selectedUtilGroupStrategyId = strategyNode.id;
+    selectedNodeId = strategyNode.id;
+    exportBtn.disabled = false;
+    renderTree();
+    renderUtilityGroupDetails(strategyNode);
+
+    try {
+        const res = await fetch(`${API_BASE}/elements/${strategyNode.id}/summary`);
+        const summary = await res.json();
+        renderSummary(summary);
+    } catch (err) {
+        summaryContainer.innerHTML = '<p class="empty-state">Nu s-a putut calcula summary-ul.</p>';
+    }
+}
+
+function renderUtilityGroupDetails(strategyNode) {
+    const utilities = (strategyNode.children || []).filter((c) => c.type === 'UTILITY_ITEM');
+    const totalCost = utilities.reduce((sum, u) => sum + Number(u.cost ?? 0), 0);
+
+    const byType = {};
+    utilities.forEach((u) => {
+        const t = u.utilityType || 'Utility';
+        byType[t] = (byType[t] || 0) + 1;
+    });
+
+    const chipsHtml = Object.entries(byType)
+        .map(([type, count]) => `<span class="util-chip">${count}x ${escapeHtml(type)}</span>`)
+        .join('');
+
+    let html = `
+        <div class="detail-list">
+            <div class="detail-row"><span class="detail-key">Strategy</span><span class="detail-val">${escapeHtml(strategyNode.name)}</span></div>
+            <div class="detail-row"><span class="detail-key">Total Utilități</span><span class="detail-val">${utilities.length}</span></div>
+            <div class="detail-row"><span class="detail-key">Cost Total Utilități</span><span class="detail-val">$${totalCost}</span></div>
+        </div>
+        <div class="util-summary-chips">${chipsHtml}</div>
+        <div class="util-detail-list" id="util-detail-list"></div>
+    `;
+
+    detailsContainer.innerHTML = html;
+    const listEl = document.getElementById('util-detail-list');
+
+    utilities.forEach((u) => {
+        const item = document.createElement('div');
+        item.className = 'util-detail-item';
+
+        const info = document.createElement('div');
+        info.className = 'util-detail-info';
+        info.innerHTML = `
+            <span class="util-detail-name">${escapeHtml(u.name)}</span>
+            <span class="util-detail-sub">${escapeHtml(u.utilityType || 'Utility')} · $${u.cost ?? 0}</span>
+        `;
+
+        const actions = document.createElement('div');
+        actions.className = 'util-detail-actions';
+        actions.appendChild(makeActionBtn('Edit', () => openEditModal(u), 'btn-edit'));
+        actions.appendChild(makeActionBtn('Delete', () => deleteNode(u), 'btn-danger'));
+
+        item.append(info, actions);
+        listEl.appendChild(item);
+    });
 }
 
 function renderSummary(s) {
@@ -368,6 +577,25 @@ function renderSummary(s) {
     `;
 }
 
+const MARKER_META = {
+    SMOKE: { short: 'S', label: 'Smoke' },
+    MOLOTOV: { short: 'M', label: 'Molotov' },
+    FLASH: { short: 'F', label: 'Flash' },
+    HE: { short: 'HE', label: 'HE' },
+    PLAYER: { short: 'P', label: 'Role / Pos' }
+};
+
+function getCurrentRadarFloor(node) {
+    const isNuke = node.imageUrl === '/img/nuke.png' || node.imageUrl === '/img/nuke_lower.png';
+    if (!isNuke) return 'UPPER';
+    if (radarFloorByNodeId.has(node.id)) {
+        return radarFloorByNodeId.get(node.id);
+    }
+    const initial = node.imageUrl === '/img/nuke_lower.png' ? 'LOWER' : 'UPPER';
+    radarFloorByNodeId.set(node.id, initial);
+    return initial;
+}
+
 function renderDetails(node) {
     const rows = [
         ['ID', `#${node.id}`],
@@ -383,7 +611,7 @@ function renderDetails(node) {
     }
     if (node.type === 'CALLOUT_NOTE') rows.push(['Callout Content', node.content || '-']);
     if (node.type === 'UTILITY_ITEM') {
-        rows.push(['Utility Type', node.utilityType || '-']);
+        rows.push(['Tip Utilitate', node.utilityType || '-']);
         rows.push(['Cost', `$${node.cost ?? 0}`]);
     }
     if (node.type === 'EXECUTION_STEP') {
@@ -391,7 +619,9 @@ function renderDetails(node) {
         rows.push(['Duration', `${node.durationSeconds ?? 0} seconds`]);
     }
     if (node.type === 'RADAR_IMAGE') {
+        const markerCount = Array.isArray(node.markers) ? node.markers.length : 0;
         rows.push(['Image URL', node.imageUrl || '-']);
+        rows.push(['Markere Tactice', `${markerCount}`]);
     }
 
     let html = '<div class="detail-list">';
@@ -402,29 +632,198 @@ function renderDetails(node) {
 
     if (node.type === 'RADAR_IMAGE' && node.imageUrl) {
         const isNuke = node.imageUrl === '/img/nuke.png' || node.imageUrl === '/img/nuke_lower.png';
-        const isLower = node.imageUrl === '/img/nuke_lower.png';
+        const currentFloor = getCurrentRadarFloor(node);
+        const activeImgUrl = isNuke
+            ? (currentFloor === 'LOWER' ? '/img/nuke_lower.png' : '/img/nuke.png')
+            : node.imageUrl;
+
+        const allMarkers = Array.isArray(node.markers) ? node.markers : [];
+        const visibleMarkers = isNuke
+            ? allMarkers.filter((m) => (m.floor || 'UPPER').toUpperCase() === currentFloor)
+            : allMarkers;
+
         html += '<div class="radar-preview">';
+
         if (isNuke) {
             html += `
                 <div class="radar-floor-toggle">
-                    <button type="button" class="floor-btn ${!isLower ? 'active' : ''}" data-src="/img/nuke.png">Upper (A Site)</button>
-                    <button type="button" class="floor-btn ${isLower ? 'active' : ''}" data-src="/img/nuke_lower.png">Lower (B Site)</button>
+                    <button type="button" class="floor-btn ${currentFloor === 'UPPER' ? 'active' : ''}" data-floor="UPPER">Upper (A Site)</button>
+                    <button type="button" class="floor-btn ${currentFloor === 'LOWER' ? 'active' : ''}" data-floor="LOWER">Lower (B Site)</button>
                 </div>
             `;
         }
-        html += `<img id="radar-img" src="${escapeHtml(node.imageUrl)}" alt="${escapeHtml(node.name)}"></div>`;
+
+        html += `
+            <div class="radar-toolbar">
+                <div class="radar-tool-row">
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'VIEW' ? 'active' : ''}" data-tool="VIEW">View</button>
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'SMOKE' ? 'active' : ''}" data-tool="SMOKE">Smoke</button>
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'MOLOTOV' ? 'active' : ''}" data-tool="MOLOTOV">Molotov</button>
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'FLASH' ? 'active' : ''}" data-tool="FLASH">Flash</button>
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'HE' ? 'active' : ''}" data-tool="HE">HE</button>
+                    <button type="button" class="radar-tool-btn ${activeMarkerTool === 'PLAYER' ? 'active' : ''}" data-tool="PLAYER">Role</button>
+                    ${visibleMarkers.length > 0 ? '<button type="button" class="btn-xs btn-danger" id="btn-clear-markers">Clear</button>' : ''}
+                </div>
+                <div class="radar-label-row">
+                    <input id="marker-label-input" type="text" placeholder="Etichetă marker (opțional, ex: Stairs Smoke, AWP)...">
+                </div>
+                <div class="radar-hint">${
+                    activeMarkerTool === 'VIEW'
+                        ? 'Mod vizualizare — selectează un tip de marker pentru a plasa pe hartă.'
+                        : `Click pe radar pentru a plasa ${MARKER_META[activeMarkerTool].label} · Click pe un pin pentru ștergere.`
+                }</div>
+            </div>
+            <div id="radar-stage" class="radar-stage ${activeMarkerTool !== 'VIEW' ? 'placing' : ''}">
+                <img id="radar-img" src="${escapeHtml(activeImgUrl)}" alt="${escapeHtml(node.name)}">
+                ${visibleMarkers.map((m) => {
+                    const meta = MARKER_META[m.markerType] || { short: '•', label: m.markerType };
+                    const tip = `${m.label || meta.label} (${meta.label}) · click pt ștergere`;
+                    return `
+                        <button type="button"
+                                class="radar-marker marker-${escapeHtml(m.markerType)}"
+                                data-marker-id="${m.id}"
+                                style="left: ${m.x}%; top: ${m.y}%;">
+                            ${escapeHtml(meta.short)}
+                            <span class="radar-marker-tooltip">${escapeHtml(tip)}</span>
+                        </button>
+                    `;
+                }).join('')}
+            </div>
+        `;
+
+        if (visibleMarkers.length > 0) {
+            html += `
+                <div class="radar-markers-list">
+                    ${visibleMarkers.map((m) => `
+                        <span class="radar-marker-chip">
+                            <span class="marker-dot dot-${escapeHtml(m.markerType)}"></span>
+                            <span>${escapeHtml(m.label || m.markerType)}</span>
+                            <button type="button" class="chip-del-btn" data-marker-id="${m.id}" title="Șterge marker">&times;</button>
+                        </span>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        html += '</div>';
     }
 
     detailsContainer.innerHTML = html;
 
+    if (node.type === 'RADAR_IMAGE' && node.imageUrl) {
+        bindRadarEvents(node);
+    }
+}
+
+function bindRadarEvents(node) {
+    const isNuke = node.imageUrl === '/img/nuke.png' || node.imageUrl === '/img/nuke_lower.png';
+
     detailsContainer.querySelectorAll('.floor-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const img = document.getElementById('radar-img');
-            if (img) img.src = btn.dataset.src;
-            detailsContainer.querySelectorAll('.floor-btn').forEach((b) => b.classList.remove('active'));
-            btn.classList.add('active');
+            radarFloorByNodeId.set(node.id, btn.dataset.floor);
+            renderDetails(node);
         });
     });
+
+    detailsContainer.querySelectorAll('.radar-tool-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            activeMarkerTool = btn.dataset.tool;
+            renderDetails(node);
+        });
+    });
+
+    const clearBtn = document.getElementById('btn-clear-markers');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', async () => {
+            const floor = isNuke ? getCurrentRadarFloor(node) : '';
+            const msg = isNuke
+                ? `Ștergi toate markerele de pe etajul ${floor}?`
+                : 'Ștergi toate markerele de pe acest radar?';
+            if (!confirm(msg)) return;
+            await clearRadarMarkers(node, floor);
+        });
+    }
+
+    detailsContainer.querySelectorAll('.radar-marker, .chip-del-btn').forEach((el) => {
+        el.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const markerId = Number(el.dataset.markerId);
+            await deleteRadarMarker(node, markerId);
+        });
+    });
+
+    const stage = document.getElementById('radar-stage');
+    const img = document.getElementById('radar-img');
+    if (stage && img) {
+        stage.addEventListener('click', async (e) => {
+            if (activeMarkerTool === 'VIEW') return;
+            const rect = img.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+
+            const rawX = ((e.clientX - rect.left) / rect.width) * 100;
+            const rawY = ((e.clientY - rect.top) / rect.height) * 100;
+            const x = Number(Math.max(2, Math.min(98, rawX)).toFixed(2));
+            const y = Number(Math.max(2, Math.min(98, rawY)).toFixed(2));
+
+            const labelInput = document.getElementById('marker-label-input');
+            const customLabel = labelInput ? labelInput.value.trim() : '';
+            const label = customLabel || MARKER_META[activeMarkerTool].label;
+            const floor = getCurrentRadarFloor(node);
+
+            await addRadarMarker(node, { x, y, markerType: activeMarkerTool, label, floor });
+        });
+    }
+}
+
+async function addRadarMarker(node, payload) {
+    try {
+        const res = await fetch(`${API_BASE}/radars/${node.id}/markers`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Add marker failed');
+        const updatedRadar = await res.json();
+        node.markers = updatedRadar.markers || [];
+        renderTree();
+        renderDetails(node);
+        showToast(`Marker plasat: ${payload.label}`);
+    } catch (err) {
+        showToast('Eroare la plasarea markerului.');
+    }
+}
+
+async function deleteRadarMarker(node, markerId) {
+    try {
+        const res = await fetch(`${API_BASE}/radars/${node.id}/markers/${markerId}`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) throw new Error('Delete marker failed');
+        const updatedRadar = await res.json();
+        node.markers = updatedRadar.markers || [];
+        renderTree();
+        renderDetails(node);
+        showToast('Marker șters.');
+    } catch (err) {
+        showToast('Eroare la ștergerea markerului.');
+    }
+}
+
+async function clearRadarMarkers(node, floor) {
+    try {
+        const query = floor ? `?floor=${encodeURIComponent(floor)}` : '';
+        const res = await fetch(`${API_BASE}/radars/${node.id}/markers${query}`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) throw new Error('Clear markers failed');
+        const updatedRadar = await res.json();
+        node.markers = updatedRadar.markers || [];
+        renderTree();
+        renderDetails(node);
+        showToast('Markerele au fost șterse.');
+    } catch (err) {
+        showToast('Eroare la curățarea markerelor.');
+    }
 }
 
 function buildOptions(options, selectedValue) {
@@ -461,7 +860,7 @@ const RADAR_OPTIONS = [
     ['/img/overpass.png', 'Overpass']
 ];
 
-function openModal(kind, parentId) {
+function openModal(kind, parentId, defaultElementType = 'UTILITY_ITEM') {
     modalContext = { mode: 'CREATE', kind, parentId };
 
     if (kind === 'PLAYBOOK') {
@@ -513,10 +912,10 @@ function openModal(kind, parentId) {
             <div class="form-group">
                 <label>Element Type</label>
                 <select name="type" id="element-type-select">
-                    <option value="UTILITY_ITEM">Utility Item ($)</option>
-                    <option value="EXECUTION_STEP">Execution Step (sec)</option>
-                    <option value="CALLOUT_NOTE">Callout Note</option>
-                    <option value="RADAR_IMAGE">Radar Image</option>
+                    <option value="UTILITY_ITEM" ${defaultElementType === 'UTILITY_ITEM' ? 'selected' : ''}>Utilitate ($)</option>
+                    <option value="EXECUTION_STEP" ${defaultElementType === 'EXECUTION_STEP' ? 'selected' : ''}>Execution Step (sec)</option>
+                    <option value="CALLOUT_NOTE" ${defaultElementType === 'CALLOUT_NOTE' ? 'selected' : ''}>Callout Note</option>
+                    <option value="RADAR_IMAGE" ${defaultElementType === 'RADAR_IMAGE' ? 'selected' : ''}>Radar Image</option>
                 </select>
             </div>
             <div class="form-group">
@@ -582,7 +981,7 @@ function openEditModal(node) {
     } else if (node.type === 'UTILITY_ITEM') {
         html += `
             <div class="form-group">
-                <label>Utility Type</label>
+                <label>Tip Utilitate</label>
                 <select name="utilityType">${buildOptions(UTILITY_TYPE_OPTIONS, node.utilityType)}</select>
             </div>
             <div class="form-group">
@@ -619,7 +1018,7 @@ function renderDynamicElementFields(type) {
     if (type === 'UTILITY_ITEM') {
         container.innerHTML = `
             <div class="form-group">
-                <label>Utility Type</label>
+                <label>Tip Utilitate</label>
                 <select name="utilityType">${buildOptions(UTILITY_TYPE_OPTIONS, 'Smoke')}</select>
             </div>
             <div class="form-group">
@@ -670,6 +1069,7 @@ async function handleModalSubmit(e) {
 
     const isEdit = modalContext.mode === 'EDIT';
     const parentId = modalContext.parentId;
+    const isAddingUtility = !isEdit && modalContext.kind === 'ELEMENT' && data.type === 'UTILITY_ITEM';
 
     let url = '';
     let method = 'POST';
@@ -696,7 +1096,12 @@ async function handleModalSubmit(e) {
             collapsedIds.delete(parentId);
         }
         closeModal();
-        selectedNodeId = saved.id;
+        if (isAddingUtility && parentId) {
+            selectedUtilGroupStrategyId = parentId;
+            selectedNodeId = parentId;
+        } else if (!selectedUtilGroupStrategyId) {
+            selectedNodeId = saved.id;
+        }
         await loadPlaybooks();
         showToast(isEdit ? `Actualizat: ${saved.name}` : `Adăugat: ${saved.name}`);
     } catch (err) {
@@ -710,6 +1115,7 @@ async function cloneStrategy(node) {
         if (!res.ok) throw new Error('Clone failed');
         const cloned = await res.json();
         collapsedIds.delete(cloned.id);
+        selectedUtilGroupStrategyId = null;
         selectedNodeId = cloned.id;
         await loadPlaybooks();
         showToast(`Clonat: ${cloned.name}`);
@@ -748,7 +1154,8 @@ async function deleteNode(node) {
     try {
         const res = await fetch(`${API_BASE}/elements/${node.id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Delete failed');
-        if (selectedNodeId === node.id) selectedNodeId = null;
+        if (selectedNodeId === node.id && !selectedUtilGroupStrategyId) selectedNodeId = null;
+        if (selectedUtilGroupStrategyId === node.id) selectedUtilGroupStrategyId = null;
         await loadPlaybooks();
         showToast(`Șters: ${node.name}`);
     } catch (err) {

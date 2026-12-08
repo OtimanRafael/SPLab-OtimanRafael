@@ -7,11 +7,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import ro.uvt.info.cs2playbook.dto.CreateElementRequest;
 import ro.uvt.info.cs2playbook.dto.CreateMapRequest;
+import ro.uvt.info.cs2playbook.dto.CreateMarkerRequest;
 import ro.uvt.info.cs2playbook.dto.CreatePlaybookRequest;
 import ro.uvt.info.cs2playbook.dto.CreateStrategyRequest;
 import ro.uvt.info.cs2playbook.dto.UpdateElementRequest;
 import ro.uvt.info.cs2playbook.model.CsMap;
 import ro.uvt.info.cs2playbook.model.Playbook;
+import ro.uvt.info.cs2playbook.model.RadarImage;
 import ro.uvt.info.cs2playbook.model.Strategy;
 import ro.uvt.info.cs2playbook.model.TacticalElement;
 import ro.uvt.info.cs2playbook.service.PlaybookService;
@@ -71,6 +73,22 @@ public class PlaybookController {
         return playbookService.cloneStrategy(strategyId);
     }
 
+    @PostMapping("/radars/{radarId}/markers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RadarImage addRadarMarker(@PathVariable Long radarId, @RequestBody CreateMarkerRequest request) {
+        return playbookService.addMarkerToRadar(radarId, request);
+    }
+
+    @DeleteMapping("/radars/{radarId}/markers/{markerId}")
+    public RadarImage deleteRadarMarker(@PathVariable Long radarId, @PathVariable Long markerId) {
+        return playbookService.deleteMarkerFromRadar(radarId, markerId);
+    }
+
+    @DeleteMapping("/radars/{radarId}/markers")
+    public RadarImage clearRadarMarkers(@PathVariable Long radarId, @RequestParam(required = false) String floor) {
+        return playbookService.clearMarkersFromRadar(radarId, floor);
+    }
+
     @GetMapping("/elements/{id}")
     public TacticalElement getElementById(@PathVariable Long id) {
         return playbookService.getElementById(id);
@@ -90,8 +108,8 @@ public class PlaybookController {
     public ResponseEntity<String> exportBriefing(@PathVariable Long id) {
         TacticalElement element = playbookService.getElementById(id);
         String markdown = playbookService.exportBriefing(id);
-        String slug = element.getName() == null ? "briefing" :
-                element.getName().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+        String slug = element.getName() == null ? "briefing"
+                : element.getName().toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
         if (slug.isBlank()) {
             slug = "briefing";
         }

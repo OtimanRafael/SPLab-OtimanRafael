@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ro.uvt.info.cs2playbook.dto.CreateElementRequest;
 import ro.uvt.info.cs2playbook.dto.CreateMapRequest;
+import ro.uvt.info.cs2playbook.dto.CreateMarkerRequest;
 import ro.uvt.info.cs2playbook.dto.CreatePlaybookRequest;
 import ro.uvt.info.cs2playbook.dto.CreateStrategyRequest;
 import ro.uvt.info.cs2playbook.dto.UpdateElementRequest;
@@ -88,7 +89,8 @@ public class PlaybookService {
             case "RADAR_IMAGE" -> new RadarImage(request.name(), request.imageUrl());
             case "UTILITY_ITEM" -> new UtilityItem(request.name(), request.utilityType(), request.cost());
             case "EXECUTION_STEP" -> new ExecutionStep(request.name(), request.action(), request.durationSeconds());
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid element type: " + request.type());
+            default ->
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid element type: " + request.type());
         };
 
         TacticalElement saved = elementRepository.save(newElement);
@@ -106,22 +108,32 @@ public class PlaybookService {
         }
 
         if (element instanceof Playbook pb) {
-            if (request.teamName() != null) pb.setTeamName(request.teamName());
+            if (request.teamName() != null)
+                pb.setTeamName(request.teamName());
         } else if (element instanceof CsMap map) {
-            if (request.description() != null) map.setDescription(request.description());
+            if (request.description() != null)
+                map.setDescription(request.description());
         } else if (element instanceof Strategy strategy) {
-            if (request.side() != null) strategy.setSide(request.side());
-            if (request.buyType() != null) strategy.setBuyType(request.buyType());
+            if (request.side() != null)
+                strategy.setSide(request.side());
+            if (request.buyType() != null)
+                strategy.setBuyType(request.buyType());
         } else if (element instanceof CalloutNote note) {
-            if (request.content() != null) note.setContent(request.content());
+            if (request.content() != null)
+                note.setContent(request.content());
         } else if (element instanceof RadarImage radar) {
-            if (request.imageUrl() != null) radar.setImageUrl(request.imageUrl());
+            if (request.imageUrl() != null)
+                radar.setImageUrl(request.imageUrl());
         } else if (element instanceof UtilityItem utility) {
-            if (request.utilityType() != null) utility.setUtilityType(request.utilityType());
-            if (request.cost() != null) utility.setCost(request.cost());
+            if (request.utilityType() != null)
+                utility.setUtilityType(request.utilityType());
+            if (request.cost() != null)
+                utility.setCost(request.cost());
         } else if (element instanceof ExecutionStep step) {
-            if (request.action() != null) step.setAction(request.action());
-            if (request.durationSeconds() != null) step.setDurationSeconds(request.durationSeconds());
+            if (request.action() != null)
+                step.setAction(request.action());
+            if (request.durationSeconds() != null)
+                step.setDurationSeconds(request.durationSeconds());
         }
 
         return elementRepository.save(element);
@@ -135,7 +147,8 @@ public class PlaybookService {
         }
 
         TacticalGroup parent = elementRepository.findParentByChildId(strategyId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parent map not found for strategy: " + strategyId));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Parent map not found for strategy: " + strategyId));
 
         Strategy cloned = (Strategy) strategy.cloneElement();
         cloned.setName(strategy.getName() + " (Copy)");
@@ -144,6 +157,62 @@ public class PlaybookService {
         parent.add(saved);
         elementRepository.save(parent);
         return saved;
+    }
+
+    @Transactional
+    public RadarImage addMarkerToRadar(Long radarId, CreateMarkerRequest request) {
+        TacticalElement element = getElementById(radarId);
+        if (!(element instanceof RadarImage radar)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Element " + radarId + " is not a RADAR_IMAGE");
+        }
+        if (request.x() == null || request.y() == null || request.x() < 0 || request.x() > 100 || request.y() < 0
+                || request.y() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Coordinates must be between 0 and 100");
+        }
+
+        String type = request.markerType() == null || request.markerType().isBlank()
+                ? "SMOKE"
+                : request.markerType().trim().toUpperCase();
+        String floor = request.floor() == null || request.floor().isBlank()
+                ? "UPPER"
+                : request.floor().trim().toUpperCase();
+        String label = request.label() == null || request.label().isBlank()
+                ? type
+                : request.label().trim();
+
+        radar.addMarker(new RadarMarker(request.x(), request.y(), type, label, floor));
+        return elementRepository.saveAndFlush(radar);
+    }
+
+    @Transactional
+    public RadarImage deleteMarkerFromRadar(Long radarId, Long markerId) {
+        TacticalElement element = getElementById(radarId);
+        if (!(element instanceof RadarImage radar)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Element " + radarId + " is not a RADAR_IMAGE");
+        }
+
+        boolean removed = radar.getMarkers().removeIf(m -> m.getId() != null && m.getId().equals(markerId));
+        if (!removed) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Marker not found: " + markerId);
+        }
+        return elementRepository.saveAndFlush(radar);
+    }
+
+    @Transactional
+    public RadarImage clearMarkersFromRadar(Long radarId, String floor) {
+        TacticalElement element = getElementById(radarId);
+        if (!(element instanceof RadarImage radar)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Element " + radarId + " is not a RADAR_IMAGE");
+        }
+
+        if (floor != null && !floor.isBlank()) {
+            String targetFloor = floor.trim().toUpperCase();
+            radar.getMarkers()
+                    .removeIf(m -> targetFloor.equalsIgnoreCase(m.getFloor() != null ? m.getFloor() : "UPPER"));
+        } else {
+            radar.getMarkers().clear();
+        }
+        return elementRepository.saveAndFlush(radar);
     }
 
     @Transactional(readOnly = true)
@@ -168,7 +237,6 @@ public class PlaybookService {
                     parent.remove(element);
                     elementRepository.save(parent);
                 },
-                () -> elementRepository.delete(element)
-        );
+                () -> elementRepository.delete(element));
     }
 }
