@@ -154,9 +154,74 @@ body {
     letter-spacing: 0.3px;
 }
 
-.hint {
-    font-size: 12px;
+.panel-header-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.filter-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+
+.filter-bar input,
+.filter-bar select {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+}
+
+.filter-bar input {
+    flex: 1;
+    min-width: 180px;
+}
+
+.filter-bar input:focus,
+.filter-bar select:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.side-pills {
+    display: flex;
+    gap: 4px;
+    background: var(--surface-2);
+    padding: 3px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+}
+
+.pill {
+    border: none;
+    background: transparent;
     color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.pill.active {
+    background: var(--border);
+    color: var(--text);
+}
+
+.pill-t.active {
+    background: rgba(251, 191, 36, 0.22);
+    color: var(--t);
+}
+
+.pill-ct.active {
+    background: rgba(56, 189, 248, 0.22);
+    color: var(--ct);
 }
 
 .inspector-panel {
@@ -241,6 +306,24 @@ body {
     font-size: 11.5px;
     color: var(--muted);
     white-space: nowrap;
+}
+
+.side-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.side-T {
+    background: rgba(251, 191, 36, 0.2);
+    color: var(--t);
+}
+
+.side-CT {
+    background: rgba(56, 189, 248, 0.2);
+    color: var(--ct);
 }
 
 .node-actions {
@@ -328,11 +411,13 @@ body {
 .detail-key {
     color: var(--muted);
     font-weight: 600;
+    flex-shrink: 0;
 }
 
 .detail-val {
     text-align: right;
     word-break: break-word;
+    line-height: 1.45;
 }
 
 .radar-preview {
@@ -346,6 +431,38 @@ body {
 .radar-preview img {
     width: 100%;
     display: block;
+}
+
+.radar-floor-toggle {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+}
+
+.floor-btn {
+    flex: 1;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.floor-btn:hover {
+    color: var(--text);
+    border-color: #3b4f68;
+}
+
+.floor-btn.active {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .empty-state {

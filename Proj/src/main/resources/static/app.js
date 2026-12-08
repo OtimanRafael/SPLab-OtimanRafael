@@ -3,7 +3,12 @@ const API_BASE = '/api';
 let playbooks = [];
 let selectedNodeId = null;
 let collapsedIds = new Set();
+let initializedCollapse = false;
 let modalContext = null;
+
+let searchQuery = '';
+let sideFilter = 'ALL';
+let buyFilter = 'ALL';
 
 const treeContainer = document.getElementById('tree-container');
 const summaryContainer = document.getElementById('summary-container');
@@ -14,9 +19,19 @@ const modalTitle = document.getElementById('modal-title');
 const modalFields = document.getElementById('modal-fields');
 const modalForm = document.getElementById('modal-form');
 const toastEl = document.getElementById('toast');
+const searchInput = document.getElementById('search-input');
+const buyFilterSelect = document.getElementById('buy-filter');
 
 document.getElementById('btn-new-playbook').addEventListener('click', () => openModal('PLAYBOOK', null));
 document.getElementById('btn-refresh').addEventListener('click', () => loadPlaybooks());
+document.getElementById('btn-expand-all').addEventListener('click', () => {
+    collapsedIds.clear();
+    renderTree();
+});
+document.getElementById('btn-collapse-all').addEventListener('click', () => {
+    collectCollapsibleIds(playbooks, ['MAP', 'STRATEGY']).forEach((id) => collapsedIds.add(id));
+    renderTree();
+});
 document.getElementById('modal-close').addEventListener('click', closeModal);
 document.getElementById('modal-cancel').addEventListener('click', closeModal);
 modalOverlay.addEventListener('click', (e) => {
@@ -24,10 +39,35 @@ modalOverlay.addEventListener('click', (e) => {
 });
 modalForm.addEventListener('submit', handleModalSubmit);
 
+searchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderTree();
+});
+
+document.getElementById('side-filters').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pill');
+    if (!btn) return;
+    sideFilter = btn.dataset.side;
+    document.querySelectorAll('#side-filters .pill').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    renderTree();
+});
+
+buyFilterSelect.addEventListener('change', (e) => {
+    buyFilter = e.target.value;
+    renderTree();
+});
+
 async function loadPlaybooks() {
     try {
         const res = await fetch(`${API_BASE}/playbooks`);
         playbooks = await res.json();
+
+        if (!initializedCollapse) {
+            collectCollapsibleIds(playbooks, ['STRATEGY']).forEach((id) => collapsedIds.add(id));
+            initializedCollapse = true;
+        }
+
         renderTree();
 
         if (selectedNodeId) {
@@ -50,6 +90,18 @@ async function loadPlaybooks() {
     }
 }
 
+function collectCollapsibleIds(nodes, types, acc = []) {
+    for (const node of nodes) {
+        if (types.includes(node.type) && Array.isArray(node.children) && node.children.length > 0) {
+            acc.push(node.id);
+        }
+        if (node.children && node.children.length > 0) {
+            collectCollapsibleIds(node.children, types, acc);
+        }
+    }
+    return acc;
+}
+
 function findNodeById(nodes, id) {
     for (const node of nodes) {
         if (node.id === id) return node;
@@ -61,25 +113,94 @@ function findNodeById(nodes, id) {
     return null;
 }
 
+function isFilterActive() {
+    return searchQuery.length > 0 || sideFilter !== 'ALL' || buyFilter !== 'ALL';
+}
+
+function nodeMatchesSearch(node) {
+    if (!searchQuery) return true;
+    const fields = [
+        node.name,
+        node.teamName,
+        node.description,
+        node.side,
+        node.buyType,
+        node.content,
+        node.utilityType,
+        node.action
+    ];
+    return fields.some((f) => f && String(f).toLowerCase().includes(searchQuery));
+}
+
+function filterTree(node, ancestorMatchedSearch = false) {
+    const selfMatchedSearch = ancestorMatchedSearch || nodeMatchesSearch(node);
+    const hasStrategyFilter = sideFilter !== 'ALL' || buyFilter !== 'ALL';
+
+    if (node.type === 'STRATEGY') {
+        const sideOk = sideFilter === 'ALL' || node.side === sideFilter;
+        const buyOk = buyFilter === 'ALL' || node.buyType === buyFilter;
+        if (!sideOk || !buyOk) return null;
+
+        if (!searchQuery || selfMatchedSearch) {
+            return node;
+        }
+        const matchedChildren = (node.children || []).filter((c) => nodeMatchesSearch(c));
+        if (matchedChildren.length > 0) {
+            return { ...node, children: matchedChildren };
+        }
+        return null;
+    }
+
+    if (node.type === 'PLAYBOOK' || node.type === 'MAP') {
+        const filteredChildren = (node.children || [])
+            .map((child) => filterTree(child, selfMatchedSearch))
+            .filter(Boolean);
+
+        if (filteredChildren.length > 0) {
+            return { ...node, children: filteredChildren };
+        }
+        if (!hasStrategyFilter && (!searchQuery || selfMatchedSearch)) {
+            return { ...node, children: [] };
+        }
+        return null;
+    }
+
+    return selfMatchedSearch ? node : null;
+}
+
 function renderTree() {
     if (playbooks.length === 0) {
         treeContainer.innerHTML = '<p class="empty-state">Niciun playbook creat încă.</p>';
         return;
     }
+
+    const filtering = isFilterActive();
+    const visibleRoots = filtering
+        ? playbooks.map((pb) => filterTree(pb, false)).filter(Boolean)
+        : playbooks;
+
+    if (visibleRoots.length === 0) {
+        treeContainer.innerHTML = '<p class="empty-state">Niciun element nu corespunde filtrelor selectate.</p>';
+        return;
+    }
+
     treeContainer.innerHTML = '';
-    playbooks.forEach((pb) => treeContainer.appendChild(createTreeBranch(pb)));
+    visibleRoots.forEach((pb) => treeContainer.appendChild(createTreeBranch(pb, filtering)));
 }
 
-function createTreeBranch(node) {
+function createTreeBranch(node, forceExpand = false) {
     const branch = document.createElement('div');
     branch.className = 'tree-branch';
 
     const hasChildren = Array.isArray(node.children) && node.children.length > 0;
-    const isCollapsed = collapsedIds.has(node.id);
+    const isCollapsed = !forceExpand && collapsedIds.has(node.id);
 
     const row = document.createElement('div');
     row.className = `tree-node ${node.id === selectedNodeId ? 'selected' : ''}`;
-    row.addEventListener('click', () => selectNode(node));
+    row.addEventListener('click', () => {
+        const original = findNodeById(playbooks, node.id) || node;
+        selectNode(original);
+    });
 
     const left = document.createElement('div');
     left.className = 'node-left';
@@ -103,6 +224,15 @@ function createTreeBranch(node) {
     badge.className = `badge badge-${node.type}`;
     badge.textContent = formatType(node.type);
 
+    left.append(toggleBtn, badge);
+
+    if (node.type === 'STRATEGY' && node.side) {
+        const sideTag = document.createElement('span');
+        sideTag.className = `side-tag side-${node.side}`;
+        sideTag.textContent = node.side;
+        left.append(sideTag);
+    }
+
     const title = document.createElement('span');
     title.className = 'node-title';
     title.textContent = node.name;
@@ -111,7 +241,7 @@ function createTreeBranch(node) {
     meta.className = 'node-meta';
     meta.textContent = getInlineMeta(node);
 
-    left.append(toggleBtn, badge, title, meta);
+    left.append(title, meta);
 
     const actions = document.createElement('div');
     actions.className = 'node-actions';
@@ -132,7 +262,7 @@ function createTreeBranch(node) {
     if (hasChildren && !isCollapsed) {
         const childrenWrap = document.createElement('div');
         childrenWrap.className = 'tree-children';
-        node.children.forEach((child) => childrenWrap.appendChild(createTreeBranch(child)));
+        node.children.forEach((child) => childrenWrap.appendChild(createTreeBranch(child, forceExpand)));
         branch.appendChild(childrenWrap);
     }
 
@@ -166,7 +296,7 @@ function formatType(type) {
 function getInlineMeta(node) {
     switch (node.type) {
         case 'PLAYBOOK': return node.teamName ? `(${node.teamName})` : '';
-        case 'STRATEGY': return `[${node.side || '?'} · ${node.buyType || '?'}]`;
+        case 'STRATEGY': return node.buyType ? `[${node.buyType}]` : '';
         case 'UTILITY_ITEM': return `$${node.cost ?? 0}`;
         case 'EXECUTION_STEP': return `${node.durationSeconds ?? 0}s`;
         default: return '';
@@ -265,10 +395,30 @@ function renderDetails(node) {
     html += '</div>';
 
     if (node.type === 'RADAR_IMAGE' && node.imageUrl) {
-        html += `<div class="radar-preview"><img src="${escapeHtml(node.imageUrl)}" alt="${escapeHtml(node.name)}"></div>`;
+        const isNuke = node.imageUrl === '/img/nuke.png' || node.imageUrl === '/img/nuke_lower.png';
+        const isLower = node.imageUrl === '/img/nuke_lower.png';
+        html += '<div class="radar-preview">';
+        if (isNuke) {
+            html += `
+                <div class="radar-floor-toggle">
+                    <button type="button" class="floor-btn ${!isLower ? 'active' : ''}" data-src="/img/nuke.png">Upper (A Site)</button>
+                    <button type="button" class="floor-btn ${isLower ? 'active' : ''}" data-src="/img/nuke_lower.png">Lower (B Site)</button>
+                </div>
+            `;
+        }
+        html += `<img id="radar-img" src="${escapeHtml(node.imageUrl)}" alt="${escapeHtml(node.name)}"></div>`;
     }
 
     detailsContainer.innerHTML = html;
+
+    detailsContainer.querySelectorAll('.floor-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const img = document.getElementById('radar-img');
+            if (img) img.src = btn.dataset.src;
+            detailsContainer.querySelectorAll('.floor-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+        });
+    });
 }
 
 function openModal(kind, parentId) {
@@ -283,7 +433,7 @@ function openModal(kind, parentId) {
             </div>
             <div class="form-group">
                 <label>Team Name</label>
-                <input name="teamName" required placeholder="ex: Team UVT">
+                <input name="teamName" required placeholder="ex: UVT Esports">
             </div>
         `;
     } else if (kind === 'MAP') {
@@ -317,6 +467,8 @@ function openModal(kind, parentId) {
                 <select name="buyType">
                     <option value="Full Buy">Full Buy</option>
                     <option value="Force Buy">Force Buy</option>
+                    <option value="Anti-Force">Anti-Force</option>
+                    <option value="Anti-Eco">Anti-Eco</option>
                     <option value="Eco">Eco</option>
                     <option value="Pistol">Pistol</option>
                 </select>
@@ -395,7 +547,8 @@ function renderDynamicElementFields(type) {
                     <option value="/img/dust2.png">Dust2</option>
                     <option value="/img/ancient.png">Ancient</option>
                     <option value="/img/anubis.png">Anubis</option>
-                    <option value="/img/nuke.png">Nuke</option>
+                    <option value="/img/nuke.png">Nuke (Upper - A Site)</option>
+                    <option value="/img/nuke_lower.png">Nuke (Lower - B Site)</option>
                     <option value="/img/overpass.png">Overpass</option>
                 </select>
             </div>
@@ -430,6 +583,7 @@ async function handleModalSubmit(e) {
         });
         if (!res.ok) throw new Error('Request failed');
         const created = await res.json();
+        if (modalContext.parentId) collapsedIds.delete(modalContext.parentId);
         closeModal();
         selectedNodeId = created.id;
         await loadPlaybooks();

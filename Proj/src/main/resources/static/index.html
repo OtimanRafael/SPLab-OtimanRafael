@@ -25,8 +25,30 @@
         <section class="panel tree-panel">
             <div class="panel-header">
                 <h2>Playbook Hierarchy</h2>
-                <span class="hint">Click pe orice nod pentru detalii &amp; Summary</span>
+                <div class="panel-header-actions">
+                    <button id="btn-expand-all" class="btn-xs">Expand All</button>
+                    <button id="btn-collapse-all" class="btn-xs">Collapse</button>
+                </div>
             </div>
+
+            <div class="filter-bar">
+                <input id="search-input" type="text" placeholder="Caută hartă, strategie, utilitar, rol...">
+                <div class="side-pills" id="side-filters">
+                    <button type="button" class="pill active" data-side="ALL">All</button>
+                    <button type="button" class="pill pill-t" data-side="T">T</button>
+                    <button type="button" class="pill pill-ct" data-side="CT">CT</button>
+                </div>
+                <select id="buy-filter">
+                    <option value="ALL">All Buys</option>
+                    <option value="Pistol">Pistol</option>
+                    <option value="Anti-Eco">Anti-Eco</option>
+                    <option value="Anti-Force">Anti-Force</option>
+                    <option value="Force Buy">Force Buy</option>
+                    <option value="Full Buy">Full Buy</option>
+                    <option value="Eco">Eco</option>
+                </select>
+            </div>
+
             <div id="tree-container" class="tree-container">
                 <p class="empty-state">Se încarcă playbook-urile...</p>
             </div>
